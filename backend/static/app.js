@@ -1,307 +1,313 @@
-﻿const API = "";
-let token = localStorage.getItem("osintx_token") || null;
-let userEmail = localStorage.getItem("osintx_email") || null;
-let mode = "breaches";
-let lastData = null, lastTarget = "", lastAI = null;
-let authMode = "login";
+﻿const form = document.getElementById("recon-form");
+const moduleSelect = document.getElementById("module-select");
+const targetInput = document.getElementById("target-input");
+const forceRefresh = document.getElementById("force-refresh");
+const detectedType = document.getElementById("detected-type");
+const resultBox = document.getElementById("result-box");
+const historyList = document.getElementById("history-list");
+const historyCount = document.getElementById("history-count");
+const btnRefreshHistory = document.getElementById("btn-refresh-history");
+const aiBox = document.getElementById("ai-box");
+const aiContent = document.getElementById("ai-content");
+const aiModelTag = document.getElementById("ai-model-tag");
 
-const TABS = [
-  {id:"breaches",label:"🔓 Filtraciones"},
-  {id:"username",label:"👤 Username"},
-  {id:"github",label:"🐙 GitHub"},
-  {id:"domain",label:"🌐 Dominio"},
-];
-const HINTS = {
-  breaches:"Email para comprobar filtraciones (usa Hudson Rock, gratis).",
-  username:"Ej: torvalds — busca el usuario en 12 plataformas públicas.",
-  github:"Ej: torvalds — perfil, repos y actividad.",
-  domain:"Ej: github.com — DNS y subdominios.",
+const ipv4Regex = /^(?:\d{1,3}\.){3}\d{1,3}$/;
+const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const urlOrDomainRegex = /^(https?:\/\/|www\.)|[a-zA-Z0-9-]+\.[a-zA-Z]{2,}/;
+
+let currentResultPayload = null;
+
+function suggestBadge(value) {
+  const trimmed = value.trim();
+  if (!trimmed) {
+    detectedType.textContent = `MODO: ${moduleSelect.value.toUpperCase()}`;
+    return;
+  }
+  if (emailRegex.test(trimmed)) {
+    detectedType.textContent = "PISTA: CORREO";
+  } else if (ipv4Regex.test(trimmed)) {
+    detectedType.textContent = "PISTA: IPV4";
+  } else if (urlOrDomainRegex.test(trimmed)) {
+    detectedType.textContent = "PISTA: WEB / DOMINIO";
+  } else {
+    detectedType.textContent = "PISTA: USER / HANDLE";
+  }
+}
+
+targetInput.addEventListener("input", (e) => suggestBadge(e.target.value));
+moduleSelect.addEventListener("change", () => suggestBadge(targetInput.value));
+
+document.querySelectorAll(".chip").forEach((chip) => {
+  chip.addEventListener("click", () => {
+    moduleSelect.value = chip.dataset.module;
+    targetInput.value = chip.dataset.target;
+    suggestBadge(chip.dataset.target);
+  });
+});
+
+function buildEndpoint(mod, target, refresh) {
+  const enc = encodeURIComponent(target);
+  switch (mod) {
+    case "username":
+      return `/api/username/${enc}`;
+    case "github":
+      return `/api/github/${enc}`;
+    case "breaches":
+      return `/api/breaches?email=${enc}`;
+    case "ip":
+      return `/api/ip/${enc}?force_refresh=${refresh}`;
+    case "web":
+      return `/api/web/inspect?url=${enc}&force_refresh=${refresh}`;
+    default:
+      return `/api/username/${enc}`;
+  }
+}
+
+function renderUsernameButtons(data) {
+  const list = Array.isArray(data.results) ? data.results : [];
+  if (!list.length) {
+    return `<pre class="json-dump">${JSON.stringify(data, null, 2)}</pre>`;
+  }
+
+  const buttonsHtml = list
+    .map((entry) => {
+      const platform = entry.platform || "Plataforma";
+      const url = entry.url || "#";
+      const code = entry.http_status ?? entry.state ?? "";
+
+      if (entry.state === "found") {
+        return `
+          <a class="platform-btn platform-btn-found" href="${url}" target="_blank" rel="noopener noreferrer" title="Abrir ${platform}">
+            <span>${platform}</span>
+            <span class="platform-code">IR →</span>
+          </a>
+        `;
+      }
+
+      if (entry.state === "not_found") {
+        return `
+          <button type="button" class="platform-btn platform-btn-missing" disabled title="No encontrado (${code})">
+            <span>${platform}</span>
+            <span class="platform-code">NO EXISTE</span>
+          </button>
+        `;
+      }
+
+      return `
+        <a class="platform-btn platform-btn-manual" href="${url}" target="_blank" rel="noopener noreferrer" title="Revisar manualmente (${code})">
+          <span>${platform}</span>
+          <span class="platform-code">${code || "VER"}</span>
+        </a>
+      `;
+    })
+    .join("");
+
+  return `
+    <div class="history-meta" style="margin-bottom:8px;">
+      VERDE = ENCONTRADO (CLIC PARA ABRIR) · ROJO = NO EXISTE · AMBAR = REVISAR MANUAL
+    </div>
+    <div class="platform-grid">${buttonsHtml}</div>
+  `;
+}
+
+function renderPayload(payload, scanId = null) {
+  currentResultPayload = payload;
+  aiBox.style.display = "none";
+  aiContent.textContent = "";
+
+  const status = payload.status || (payload.error ? "error" : "found");
+  const statusClass = status === "error" ? "status-error" : "status-found";
+  const summaryText =
+    payload.summary ||
+    payload.message ||
+    `Consulta completada para ${payload.indicator || payload.username || payload.email || targetInput.value.trim()}`;
+
+  const exportButtons = scanId
+    ? `
+      <a class="btn btn-ghost btn-sm" href="/api/history/${scanId}/export?fmt=json" download>JSON</a>
+      <a class="btn btn-ghost btn-sm" href="/api/history/${scanId}/export?fmt=md" download>MARKDOWN</a>
+    `
+    : "";
+
+  const aiButton = `<button type="button" class="btn btn-primary btn-sm" id="btn-analyze-ai">ANALIZAR CON IA</button>`;
+
+  const detailData = payload.data !== undefined ? payload.data : payload;
+  const isUsernameResult =
+    payload.source === "username_osint" ||
+    moduleSelect.value === "username" ||
+    Array.isArray(detailData.results);
+
+  const bodyContent = isUsernameResult
+    ? renderUsernameButtons(detailData)
+    : `<pre class="json-dump">${JSON.stringify(detailData, null, 2)}</pre>`;
+
+  resultBox.innerHTML = `
+    <div class="result-top">
+      <div>
+        <span class="status-tag ${statusClass}">${status}</span>
+        <span class="history-meta">MODULO: ${payload.source || moduleSelect.value}</span>
+      </div>
+      <div class="history-actions">${aiButton}${exportButtons}</div>
+    </div>
+    <p class="summary-line">${summaryText}</p>
+    ${bodyContent}
+  `;
+
+  const btnAi = document.getElementById("btn-analyze-ai");
+  if (btnAi) {
+    btnAi.addEventListener("click", () => analyzeCurrentWithAI(btnAi));
+  }
+}
+
+function formatErrorDetail(detail) {
+  if (!detail) return "Error en la consulta";
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    return detail
+      .map((d) => `${(d.loc || []).join(".")}: ${d.msg || JSON.stringify(d)}`)
+      .join(" | ");
+  }
+  return JSON.stringify(detail, null, 2);
+}
+
+async function analyzeCurrentWithAI(btnElement) {
+  if (!currentResultPayload) return;
+
+  aiBox.style.display = "block";
+  aiContent.textContent = "Analizando hallazgos con IA...";
+  if (btnElement) btnElement.disabled = true;
+
+  const indicator = String(
+    currentResultPayload.indicator ||
+      currentResultPayload.username ||
+      currentResultPayload.email ||
+      targetInput.value.trim() ||
+      "objetivo"
+  );
+
+  const detailObj = currentResultPayload.data ?? currentResultPayload;
+  const summaryText = `Modulo: ${currentResultPayload.source || moduleSelect.value} | Objetivo: ${indicator} | Resumen: ${currentResultPayload.summary || ""} | Datos: ${JSON.stringify(detailObj)}`;
+
+  try {
+    const res = await fetch("/api/ai/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        target: indicator,
+        query: indicator,
+        module: currentResultPayload.source || moduleSelect.value,
+        prompt: summaryText,
+        context: summaryText,
+        data: detailObj,
+      }),
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      aiContent.textContent = `Error ${res.status}: ${formatErrorDetail(data.detail || data.error)}`;
+      return;
+    }
+
+    if (data.model) {
+      aiModelTag.textContent = data.model;
+    }
+
+    const answer =
+      data.analysis ||
+      data.response ||
+      data.result ||
+      data.summary ||
+      data.content ||
+      JSON.stringify(data, null, 2);
+
+    aiContent.textContent = typeof answer === "string" ? answer : JSON.stringify(answer, null, 2);
+  } catch (err) {
+    aiContent.textContent = `Error de red al consultar /api/ai/analyze: ${err.message}`;
+  } finally {
+    if (btnElement) btnElement.disabled = false;
+  }
+}
+
+async function loadHistory() {
+  try {
+    const res = await fetch("/api/history?limit=25");
+    if (!res.ok) throw new Error("No se pudo cargar el historial");
+    const payload = await res.json();
+    const items = payload.items || [];
+    historyCount.textContent = String(items.length);
+
+    if (!items.length) {
+      historyList.innerHTML = `<div class="empty-mini">Aun no hay registros en osintx.db.</div>`;
+      return;
+    }
+
+    historyList.innerHTML = items
+      .map(
+        (item) => `
+          <div class="history-item">
+            <div class="history-head">
+              <span class="history-target">${item.indicator}</span>
+              <span class="history-meta">#${item.id} · ${item.module}</span>
+            </div>
+            <div class="history-meta">${item.summary || ""}</div>
+            <div class="history-actions">
+              <button type="button" class="btn btn-ghost btn-sm" onclick="openHistoryItem(${item.id})">VER</button>
+              <a class="btn btn-ghost btn-sm" href="/api/history/${item.id}/export?fmt=json" download>JSON</a>
+              <a class="btn btn-ghost btn-sm" href="/api/history/${item.id}/export?fmt=md" download>MD</a>
+              <button type="button" class="btn btn-ghost btn-sm" onclick="deleteHistoryItem(${item.id})">BORRAR</button>
+            </div>
+          </div>
+        `
+      )
+      .join("");
+  } catch (err) {
+    historyList.innerHTML = `<div class="empty-mini">Error al leer historial: ${err.message}</div>`;
+  }
+}
+
+window.openHistoryItem = async function (id) {
+  const res = await fetch(`/api/history/${id}`);
+  if (!res.ok) return;
+  const data = await res.json();
+  renderPayload(data.result || data, data.id);
 };
 
-function authHeaders(){ return token ? {"Authorization":"Bearer "+token} : {}; }
+window.deleteHistoryItem = async function (id) {
+  const res = await fetch(`/api/history/${id}`, { method: "DELETE" });
+  if (res.ok) loadHistory();
+};
 
-function buildTabs(){
-  const el = document.getElementById("tabs"); el.innerHTML="";
-  TABS.forEach(t=>{
-    const d=document.createElement("div");
-    d.className="tab"+(t.id===mode?" active":"");
-    d.textContent=t.label;
-    d.onclick=()=>{
-      mode=t.id; buildTabs();
-      document.getElementById("hint").textContent=HINTS[t.id];
-      document.getElementById("results").innerHTML="<em class='muted'>Sin búsquedas aún</em>";
-      document.getElementById("aiRow").style.display="none";
-      document.getElementById("aiResult").innerHTML="";
-      document.getElementById("timer").textContent="";
-    };
-    el.appendChild(d);
-  });
-}
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const target = targetInput.value.trim();
+  if (!target) return;
 
-function renderAuth(){
-  const a=document.getElementById("authArea");
-  if(userEmail){
-    a.innerHTML=`<span class="user-pill">${userEmail}</span>
-      <button onclick="logout()" class="btn-ghost">Salir</button>`;
-  } else {
-    a.innerHTML=`<button class="btn-secondary" onclick="openAuth()">Iniciar sesión</button>`;
-  }
-}
+  const mod = moduleSelect.value;
+  const refresh = forceRefresh.checked ? "true" : "false";
+  resultBox.innerHTML = `<div class="empty-code">[ SCANNING // EJECUTANDO ${mod.toUpperCase()}... ]</div>`;
+  aiBox.style.display = "none";
 
-function openAuth(){ document.getElementById("authModal").classList.add("show"); document.getElementById("authError").textContent=""; }
-function closeAuth(){ document.getElementById("authModal").classList.remove("show"); }
-function toggleAuth(){
-  authMode = authMode==="login"?"register":"login";
-  document.getElementById("authTitle").textContent = authMode==="login"?"Iniciar sesión":"Crear cuenta";
-  document.getElementById("authBtn").textContent = authMode==="login"?"Entrar":"Registrarme";
-  document.getElementById("authToggle").textContent = authMode==="login"?"¿No tienes cuenta? Regístrate":"¿Ya tienes cuenta? Inicia sesión";
-}
+  const endpoint = buildEndpoint(mod, target, refresh);
 
-async function submitAuth(){
-  const email=document.getElementById("authEmail").value.trim();
-  const password=document.getElementById("authPass").value;
-  const err=document.getElementById("authError"); err.textContent="";
-  try{
-    let r;
-    if(authMode==="register"){
-      r=await fetch(API+"/api/auth/register",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password})});
-    } else {
-      const form=new URLSearchParams({username:email,password});
-      r=await fetch(API+"/api/auth/login",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:form.toString()});
+  try {
+    const res = await fetch(endpoint);
+    const data = await res.json();
+    if (!res.ok) {
+      resultBox.innerHTML = `
+        <span class="status-tag status-error">ERROR ${res.status}</span>
+        <p class="summary-line" style="margin-top:10px;">${formatErrorDetail(data.detail)}</p>
+      `;
+      return;
     }
-    const d=await r.json();
-    if(!r.ok) throw new Error(d.detail||"Error");
-    token=d.access_token; userEmail=d.email;
-    localStorage.setItem("osintx_token",token);
-    localStorage.setItem("osintx_email",userEmail);
-    closeAuth(); renderAuth();
-  } catch(e){ err.textContent=e.message; }
-}
-
-function logout(){
-  token=null; userEmail=null;
-  localStorage.removeItem("osintx_token");
-  localStorage.removeItem("osintx_email");
-  renderAuth();
-}
-
-async function loadHealth(){
-  try{
-    const r=await fetch(API+"/api/health"); const d=await r.json();
-    const labels = {
-      ai: "🤖 IA",
-      github: "🐙 GitHub",
-      hudson: "🕵️ Hudson Rock",
-      pwned_pw: "🔐 Pwned Passwords",
-      hibp: "📋 HIBP"
-    };
-    document.getElementById("status").innerHTML = Object.entries(d.configured)
-      .map(([k,v])=>{
-        const lbl = labels[k] || k;
-        const cls = v ? "on" : "off";
-        const badgeCls = v ? "ok" : "info";
-        return `<span class="badge ${badgeCls}"><span class="status-dot ${cls}"></span>${lbl}</span>`;
-      }).join("");
-  } catch {
-    document.getElementById("status").innerHTML = `<span class="badge warn">Backend offline</span>`;
+    renderPayload(data);
+    await loadHistory();
+  } catch (err) {
+    resultBox.innerHTML = `
+      <span class="status-tag status-error">RED</span>
+      <p class="summary-line" style="margin-top:10px;">${err.message}</p>
+    `;
   }
-}
-
-async function run(){
-  const t=document.getElementById("target").value.trim();
-  if(!t) return;
-  lastTarget=t;
-  const map={
-    breaches:["/api/breaches",{email:t}],
-    username:["/api/username",{username:t}],
-    github:["/api/github",{username:t}],
-    domain:["/api/domain",{domain:t}],
-  };
-  const [path,body]=map[mode];
-  await doFetch(path, body);
-}
-
-async function doFetch(path, body){
-  const res=document.getElementById("results");
-  const timer=document.getElementById("timer");
-  res.innerHTML = `<em class="muted">Analizando…</em>`;
-  timer.textContent = "";
-  const start = performance.now();
-  try{
-    const r=await fetch(API+path,{method:"POST",headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify(body)});
-    const data=await r.json();
-    if(!r.ok) throw new Error(data.detail||"Error");
-    lastData=data;
-    timer.textContent = `· ${((performance.now()-start)/1000).toFixed(2)}s`;
-    res.innerHTML=render(data);
-    document.getElementById("aiRow").style.display="block";
-    document.getElementById("aiResult").innerHTML="";
-    lastAI=null;
-  } catch(e){
-    res.innerHTML=`<span class="error">❌ ${e.message}</span>`;
-  }
-}
-
-function render(d){
-  if(mode==="breaches"){
-    if(!d.sources) return `<pre>${JSON.stringify(d,null,2)}</pre>`;
-    let html = `<div class="result-meta" style="margin-bottom:14px"><strong>Resumen:</strong> ${d.summary||""}</div>`;
-    for(const src of d.sources){
-      if(src.error){
-        html += `<div class="result-card warn">
-          <div class="result-title">${src.source}<span class="tag warn">error</span></div>
-          <div class="result-meta">${src.error}</div>
-        </div>`;
-        continue;
-      }
-      const cardClass = src.count > 0 ? "warn" : "ok";
-      html += `<div class="result-card ${cardClass}">
-        <div class="result-title">
-          ${src.source}
-          <span class="tag ${src.count?'warn':'ok'}">${src.count||0} hallazgos</span>
-        </div>`;
-      if(src.infections?.length){
-        html += src.infections.map(i=>`
-          <div style="margin-top:10px;padding:10px;background:rgba(239,68,68,.06);border-left:2px solid var(--red);border-radius:6px">
-            <div style="color:var(--red);font-weight:600;margin-bottom:6px">💀 Infección detectada</div>
-            <div class="result-meta">
-              <strong>Fecha:</strong> ${i.date_compromised||"?"} ·
-              <strong>PC:</strong> ${i.computer_name||"?"} ·
-              <strong>OS:</strong> ${i.operating_system||"?"}
-            </div>
-            <div class="result-meta"><strong>IP:</strong> ${i.ip||"?"} · <strong>Malware:</strong> ${i.malware||"?"}</div>
-            ${i.top_logins?.length?`<div style="margin-top:6px">${i.top_logins.map(l=>`<span class="tag info">${l}</span>`).join("")}</div>`:""}
-          </div>`).join("");
-      } else if(src.count === 0){
-        html += `<div class="result-meta" style="margin-top:6px;color:var(--green)">✓ Sin hallazgos en esta fuente</div>`;
-      }
-      html += `</div>`;
-    }
-    return html;
-  }
-
-  if(mode==="username"){
-    const f=d.found||[];
-    if(!f.length) return `<div class="result-meta">No encontrado en ninguna plataforma.</div>`;
-    return `<div class="result-meta" style="margin-bottom:12px">Encontrado en <strong>${f.length}</strong> plataformas:</div>
-      <div>${f.map(x=>`<a href="${x.url}" target="_blank" class="tag ok" style="text-decoration:none;padding:6px 12px;font-size:.8rem">${x.platform}</a>`).join("")}</div>`;
-  }
-
-  if(mode==="github"){
-    return `<div class="result-card">
-      <div class="result-title">${d.name||d.username} <span class="tag info">@${d.username}</span></div>
-      <div class="result-meta">
-        📍 ${d.location||"—"} · 🏢 ${d.company||"—"} · 👥 <strong>${d.followers||0}</strong> seguidores · 📦 <strong>${d.public_repos||0}</strong> repos
-      </div>
-      ${d.bio?`<div class="result-meta" style="margin-top:8px;font-style:italic">"${d.bio}"</div>`:""}
-    </div>
-    <div style="margin-top:14px"><strong style="color:var(--purple)">Top repos</strong></div>
-    ${d.top_repos?.length ? d.top_repos.map(r=>`
-      <div class="result-card ok">
-        <div class="result-title">
-          <a href="${r.url}" target="_blank">${r.name}</a>
-          <span class="tag ok">⭐ ${r.stars}</span>
-        </div>
-        <div class="result-meta">${r.desc||"Sin descripción"}</div>
-      </div>`).join("") : `<div class="result-meta">Sin repos</div>`}`;
-  }
-
-  if(mode==="domain"){
-    let html = `<div class="result-card ok">
-      <div class="result-title">🌐 ${d.domain}</div>
-      <div class="result-meta"><strong>Subdominios encontrados:</strong> ${d.subdomains?.length||0}</div>
-    </div>
-    <div style="margin-top:14px"><strong style="color:var(--cyan)">Registros DNS</strong></div>`;
-    for(const [type, records] of Object.entries(d.dns||{})){
-      if(!records?.length) continue;
-      html += `<div class="result-card">
-        <div class="result-title">${type} <span class="tag info">${records.length}</span></div>
-        <div class="result-meta">${records.map(r=>`<div style="font-family:monospace;font-size:.78rem;margin:2px 0">${r}</div>`).join("")}</div>
-      </div>`;
-    }
-    if(d.subdomains?.length){
-      html += `<div style="margin-top:14px"><strong style="color:var(--cyan)">Subdominios</strong></div>
-        <div style="margin-top:8px">${d.subdomains.slice(0,50).map(s=>`<span class="tag">${s}</span>`).join("")}</div>`;
-    }
-    return html;
-  }
-
-  return `<pre>${JSON.stringify(d,null,2)}</pre>`;
-}
-
-async function checkPassword(){
-  const pwd = document.getElementById("pwdInput").value;
-  if(!pwd) return;
-  const box = document.getElementById("pwdResult");
-  box.innerHTML = `<span class="muted">Verificando (tu contraseña nunca se envía completa)…</span>`;
-  try{
-    const r = await fetch(API+"/api/breaches/password", {
-      method:"POST",
-      headers:{"Content-Type":"application/json"},
-      body: JSON.stringify({password: pwd})
-    });
-    const d = await r.json();
-    const ok = d.pwned ? "warn" : "ok";
-    const icon = d.pwned ? "⚠️" : "✅";
-    box.innerHTML = `<div class="result-card ${ok}">
-      <div class="result-title">${icon} ${d.message}</div>
-    </div>`;
-  } catch(e){ box.innerHTML = `<span class="error">${e.message}</span>`; }
-}
-
-async function analyzeAI(){
-  if(!lastData) return;
-  const box=document.getElementById("aiResult");
-  box.innerHTML = `<div style="margin-top:16px"><span class="muted">Analizando con IA…</span></div>`;
-  try{
-    const r=await fetch(API+"/api/ai/analyze",{method:"POST",headers:{"Content-Type":"application/json",...authHeaders()},
-      body:JSON.stringify({target:lastTarget,data:lastData})});
-    const d=await r.json();
-    if(!r.ok) throw new Error(d.detail||"Error");
-    lastAI=d.analysis;
-    box.innerHTML=`<pre>${d.analysis}</pre>`;
-  } catch(e){
-    box.innerHTML=`<div class="result-card warn" style="margin-top:16px">
-      <div class="result-title">Error IA</div>
-      <div class="result-meta">${e.message}</div>
-    </div>`;
-  }
-}
-
-async function exportAs(fmt){
-  if(!lastData) return;
-  const r = await fetch(API+"/api/export", {
-    method:"POST",
-    headers:{"Content-Type":"application/json",...authHeaders()},
-    body: JSON.stringify({format: fmt, target: lastTarget, results: lastData, ai_analysis: lastAI}),
-  });
-  if(!r.ok) { alert("Exportación no disponible en esta versión"); return; }
-  const blob = await r.blob();
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = `osintx_${lastTarget.replace(/[^a-z0-9]/gi,"_")}.${fmt}`;
-  a.click();
-}
-
-function addMsg(role, text){
-  const box = document.getElementById("chatBox");
-  const d = document.createElement("div");
-  d.className = "msg " + role;
-  d.textContent = text;
-  box.appendChild(d);
-  box.scrollTop = box.scrollHeight;
-}
-
-// INIT
-buildTabs();
-renderAuth();
-loadHealth();
-document.getElementById("hint").textContent = HINTS["breaches"];
-
-// Enter para buscar
-document.getElementById("target").addEventListener("keydown", e => {
-  if(e.key === "Enter") run();
 });
-document.getElementById("pwdInput").addEventListener("keydown", e => {
-  if(e.key === "Enter") checkPassword();
-});
+
+btnRefreshHistory.addEventListener("click", loadHistory);
+loadHistory();

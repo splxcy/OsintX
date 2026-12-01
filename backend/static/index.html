@@ -1,130 +1,104 @@
 ﻿<!DOCTYPE html>
 <html lang="es">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>OSINTX · Plataforma de Inteligencia</title>
-<link rel="stylesheet" href="/static/style.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OsintX // Cyber Recon Console</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
+  <div class="hud-grid"></div>
+  <div class="hud-glow hud-glow-cyan"></div>
+  <div class="hud-glow hud-glow-purple"></div>
 
-<!-- Fondo con gradientes -->
-<div class="bg-glow"></div>
+  <div class="app-shell">
+    <header class="hud-header">
+      <div class="brand">
+        <span class="status-dot"></span>
+        <div>
+          <div class="brand-tag">SYS.OSINTX // V2.2</div>
+          <h1>OSINTX <span class="accent">HUD</span></h1>
+        </div>
+      </div>
+      <div class="header-meta">
+        <span class="pill" id="backend-status">ONLINE · :8000</span>
+        <button class="btn btn-ghost" id="btn-refresh-history" type="button">ACTUALIZAR HISTORIAL</button>
+      </div>
+    </header>
 
-<div class="container">
+    <main class="main-grid">
+      <section class="panel scan-panel">
+        <div class="panel-header">
+          <span class="panel-code">01 // COMMAND &amp; RECON</span>
+          <span class="badge-type" id="detected-type">MODO: MANUAL / AUTO</span>
+        </div>
 
-  <!-- HEADER -->
-  <header class="header">
-    <div class="brand">
-      <div class="logo">OSINT<span>X</span></div>
-      <div class="tagline">Inteligencia de fuentes abiertas</div>
-    </div>
-    <div id="authArea"></div>
-  </header>
+        <form id="recon-form" class="recon-form">
+          <div class="input-row">
+            <select id="module-select" class="hud-select" aria-label="Modulo">
+              <option value="username">USER / REDES (/api/username)</option>
+              <option value="github">GITHUB (/api/github)</option>
+              <option value="breaches">BRECHAS / EMAIL (/api/breaches)</option>
+              <option value="ip">IP &amp; ASN (/api/ip)</option>
+              <option value="web">WEB RECON (/api/web/inspect)</option>
+            </select>
+            <input
+              id="target-input"
+              class="hud-input"
+              type="text"
+              placeholder="Ej: usuario, octocat, correo@dominio.com, 1.1.1.1 o https://sitio.cl"
+              autocomplete="off"
+              required
+            />
+            <button type="submit" class="btn btn-primary" id="btn-scan">EJECUTAR</button>
+          </div>
 
-  <!-- STATUS APIs -->
-  <div class="status-bar">
-    <span class="status-label">FUENTES</span>
-    <span id="status">cargando…</span>
-    <button class="btn-refresh" onclick="loadHealth()" title="Refrescar">⟳</button>
+          <div class="options-row">
+            <label class="checkbox-label">
+              <input type="checkbox" id="force-refresh" />
+              <span>Forzar re-escaneo (ignorar caché en IP/Web)</span>
+            </label>
+            <div class="quick-targets">
+              <button type="button" class="chip" data-module="username" data-target="torvalds">USER torvalds</button>
+              <button type="button" class="chip" data-module="github" data-target="torvalds">GH torvalds</button>
+              <button type="button" class="chip" data-module="breaches" data-target="admin@admin.com">BREACH email</button>
+              <button type="button" class="chip" data-module="ip" data-target="1.1.1.1">IP 1.1.1.1</button>
+              <button type="button" class="chip" data-module="web" data-target="https://example.com">WEB example.com</button>
+            </div>
+          </div>
+        </form>
+
+        <div class="output-box" id="result-box">
+          <div class="empty-state">
+            <div class="empty-code">[ IDLE // AWAITING TARGET ]</div>
+            <p>Elige un modulo (<strong>USER / REDES</strong>, <strong>GITHUB</strong>, <strong>BRECHAS</strong>, <strong>IP</strong> o <strong>WEB RECON</strong>), escribe el objetivo y presiona <strong>EJECUTAR</strong>.</p>
+          </div>
+        </div>
+
+        <div id="ai-box" class="ai-box" style="display:none;">
+          <div class="ai-header">
+            <span class="panel-code">AI // ANALISIS DE HALLAZGOS</span>
+            <span class="badge-type" id="ai-model-tag">/api/ai/analyze</span>
+          </div>
+          <div id="ai-content" class="ai-content"></div>
+        </div>
+      </section>
+
+      <aside class="panel history-panel">
+        <div class="panel-header">
+          <span class="panel-code">02 // SQLITE LOGS</span>
+          <span class="counter" id="history-count">0</span>
+        </div>
+        <div id="history-list" class="history-list">
+          <div class="empty-mini">Cargando registros...</div>
+        </div>
+      </aside>
+    </main>
   </div>
 
-  <!-- TABS -->
-  <nav class="tabs" id="tabs"></nav>
-
-  <!-- PANEL DE BÚSQUEDA -->
-  <section class="panel search-panel">
-    <div id="singleMode">
-      <div class="search-box">
-        <span class="search-icon">⌕</span>
-        <input id="target" placeholder="Introduce un email, usuario, dominio o IP..." autocomplete="off">
-        <button onclick="run()" class="btn-primary">Analizar</button>
-      </div>
-    </div>
-
-    <div id="batchMode" style="display:none">
-      <textarea id="batchInput" rows="6" placeholder="Un valor por línea (máx 50)"></textarea>
-      <div class="row" style="margin-top:12px">
-        <select id="batchType">
-          <option value="email">Emails</option>
-          <option value="username">Usernames</option>
-        </select>
-        <button onclick="runBatch()" class="btn-primary">Procesar lote</button>
-      </div>
-    </div>
-
-    <div id="chatMode" style="display:none">
-      <div class="chat-box" id="chatBox"></div>
-      <div class="row">
-        <input id="chatInput" placeholder="Pregunta a la IA..." onkeydown="if(event.key==='Enter')sendChat()">
-        <button onclick="sendChat()" class="btn-primary">Enviar</button>
-      </div>
-    </div>
-
-    <div id="historyMode" style="display:none">
-      <div id="historyList"><em class="muted">Cargando…</em></div>
-    </div>
-
-    <p class="hint" id="hint"></p>
-  </section>
-
-  <!-- PANEL VERIFICAR CONTRASEÑA -->
-  <section class="panel password-panel">
-    <div class="panel-head">
-      <span class="dot dot-cyan"></span>
-      <h3>Verificar contraseña</h3>
-      <span class="badge-mini">k-anonymity · sin API key</span>
-    </div>
-    <div class="row" style="margin-top:10px">
-      <input id="pwdInput" type="password" placeholder="Escribe una contraseña para comprobar si fue filtrada">
-      <button onclick="checkPassword()" class="btn-secondary">Verificar</button>
-    </div>
-    <div id="pwdResult" style="margin-top:12px"></div>
-  </section>
-
-  <!-- PANEL RESULTADOS -->
-  <section class="panel results-panel">
-    <div class="panel-head">
-      <span class="dot dot-purple"></span>
-      <h3>Resultados</h3>
-      <span id="timer" class="timer"></span>
-      <div id="exportRow" style="display:none;margin-left:auto">
-        <button class="btn-ghost" onclick="exportAs('json')">JSON</button>
-        <button class="btn-ghost" onclick="exportAs('csv')">CSV</button>
-        <button class="btn-ghost" onclick="exportAs('pdf')">PDF</button>
-      </div>
-    </div>
-    <div id="results" class="results-body">
-      <em class="muted">Sin búsquedas aún</em>
-    </div>
-    <div id="aiRow" style="display:none;margin-top:18px">
-      <button onclick="analyzeAI()" class="btn-ai">
-        <span>✦</span> Analizar con IA
-      </button>
-    </div>
-    <div id="aiResult" class="ai-result"></div>
-  </section>
-
-  <footer class="footer">
-    OSINTX · Solo datos públicos · Uso ético y legal
-  </footer>
-</div>
-
-<!-- MODAL AUTH -->
-<div class="modal" id="authModal">
-  <div class="modal-box">
-    <div class="modal-head">
-      <h3 id="authTitle">Iniciar sesión</h3>
-      <button class="modal-close" onclick="closeAuth()">✕</button>
-    </div>
-    <input id="authEmail" type="email" placeholder="email@ejemplo.com">
-    <input id="authPass" type="password" placeholder="contraseña (mín 8 caracteres)">
-    <button onclick="submitAuth()" id="authBtn" class="btn-primary" style="width:100%">Entrar</button>
-    <div class="error" id="authError"></div>
-    <div class="toggle" onclick="toggleAuth()" id="authToggle">¿No tienes cuenta? Regístrate</div>
-  </div>
-</div>
-
-<script src="/static/app.js"></script>
+  <script src="/app.js"></script>
 </body>
 </html>
