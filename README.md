@@ -1,319 +1,79 @@
-<div align="center">
+# OsintX 3.0 — development preview
 
-# 🔍 OsintX
+Privacy-first workspace for organizing your own or explicitly authorized reviews.
 
-### AI-Powered OSINT Platform for Public Data Analysis
+[Español](README.es.md)
 
-[![Python](https://img.shields.io/badge/Python-3.12+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![License](https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge)](LICENSE)
-[![Status](https://img.shields.io/badge/Status-Active-success?style=for-the-badge)]()
+## Phase 1
 
-[![GitHub stars](https://img.shields.io/github/stars/splxcy/OsintX?style=social)](https://github.com/splxcy/OsintX/stargazers)
-[![GitHub forks](https://img.shields.io/github/forks/splxcy/OsintX?style=social)](https://github.com/splxcy/OsintX/network/members)
-[![GitHub issues](https://img.shields.io/github/issues/splxcy/OsintX)](https://github.com/splxcy/OsintX/issues)
+This is the first development phase of 3.0 (`3.0.0-dev.1`), not a finished replacement for 2.2.
 
-**Breach & Stealer Log Lookup · Password Check · Usernames · Domains · GitHub · AI Reports**
+- Responsive HUD interface with navigation, review cards and accessible status messages.
+- Local format classification for domains, IPv4/IPv6, URLs, email-format strings, aliases and GitHub repository URLs. It does not verify identities or contact the Internet.
+- Six manual review categories for authorized assets and personal account security.
+- SQLite review history with a maximum of 100 records, deletion, JSON and Markdown export.
+- Only category, outcome and timestamp are retained. The classifier input stays in the browser and is cleared after submission.
+- Local-only service, same-origin mutation checks, browser security headers and non-caching API responses.
 
-[🌐 Live Demo](https://osintx-cx0g.onrender.com/) · [Features](#-features) · [Screenshots](#-screenshots) · [Installation](#-installation) · [API](#-rest-api) · [🇪🇸 Español](README.es.md)
+The original connectors and database files are preserved. Legacy endpoints are **not registered** in this phase: the old history has no access isolation, some connectors return unnecessary personal information, and the legacy breach endpoint may return credentials. No automatic searches, external AI requests or legacy cache access are performed by this preview. The new history uses a separate `backend/osintx_v3.db` database and does not read or migrate `osintx.db`.
 
-</div>
+## Installation on Windows (PowerShell)
 
----
-
-## 🌐 Try It Live
-
-<div align="center">
-
-### 🚀 **[https://osintx-cx0g.onrender.com/](https://osintx-cx0g.onrender.com/)**
-
-*Public Render free-tier demo — may take ~30s to wake up on cold start*
-
-</div>
-
-> 💡 **Want unlimited access or full privacy?** Run your own local or self-hosted instance using the [installation guide](#-installation).
-
----
-
-## 💡 What is OsintX?
-
-**OsintX** is an open-source Open-Source Intelligence (OSINT) web platform that unifies public data investigation across emails, usernames, domains, and profiles in a single dashboard, combining free APIs with AI-assisted analysis.
-
-**100% open source under the MIT License.** Clone it, customize it, self-host it, and extend it with new sources.
-
----
-
-## 📸 Screenshots
-
-<div align="center">
-
-### Main Dashboard
-
-![Dashboard](docs/screenshots/dashboard.png)
-
-### Breach & Stealer Log Lookup
-
-![Breaches](docs/screenshots/breaches.png)
-
-### AI-Assisted Analysis
-
-![AI](docs/screenshots/ai.png)
-
-</div>
-
----
-
-## ✨ Features
-
-<table>
-<tr>
-<td width="50%">
-
-### 🔓 Stealer Log & Breach Lookup
-Check if an email appears in malware **stealer logs** (RedLine, Raccoon, etc.) via **Hudson Rock**.
-
-### 🔐 Password Exposure Check
-Verify whether a password has been leaked using **k-anonymity** (Pwned Passwords). Your password is never sent in full.
-
-### 👤 Username Enumeration
-Search a username across **12+ platforms**: GitHub, Reddit, Twitter/X, Instagram, TikTok, Twitch, Steam, and more.
-
-</td>
-<td width="50%">
-
-### 🐙 GitHub Intelligence
-Inspect user profiles, repositories, recent activity, languages, and stats.
-
-### 🌐 Domain Intelligence
-Query DNS records (`A`, `MX`, `TXT`, `NS`), subdomains via **crt.sh**, and domain metadata.
-
-### 🤖 AI Analysis
-Generate structured summaries with **Groq, OpenAI, OpenRouter, or Ollama** (any OpenAI-compatible endpoint).
-
-</td>
-</tr>
-</table>
-
----
-
-## 📋 Prerequisites
-
-| Tool | Version | Check Command | Download |
-| :--- | :--- | :--- | :--- |
-| **Python** | 3.11+ | `python --version` | [python.org](https://www.python.org/downloads/) |
-| **Git** | 2.30+ | `git --version` | [git-scm.com](https://git-scm.com/downloads) |
-
-> ⚠️ **On Windows**, check **"Add Python to PATH"** during installation.
-
----
-
-## 🚀 Installation
-
-### 1. Clone the repository
-
-```bash
-git clone [https://github.com/splxcy/OsintX.git](https://github.com/splxcy/OsintX.git)
-cd OsintX/backend
-```
-
-### 2. Create and activate a virtual environment
-
-**Windows (PowerShell):**
+Requirements: Python 3.12 or later and Git. Run these commands in PowerShell:
 
 ```powershell
-python -m venv venv
-.\venv\Scripts\activate
+git clone https://github.com/splxcy/OsintX.git
+cd OsintX
+git switch feature/osintx-v3
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+.\.venv\Scripts\python.exe -m uvicorn main:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
 
-**macOS / Linux:**
+If Python 3.12 is not installed but a later version is available, use that version with `py`. Open `http://127.0.0.1:8000/` in your browser. No API keys or `.env` configuration are required for the preview. Stop the server with Ctrl+C. Do not bind to a public address or expose the workspace through a reverse proxy: this version is single-user and intended for the local computer.
 
-```bash
-python3 -m venv venv
-source venv/bin/activate
-```
+When reviewing the pre-merge branch locally, use your existing checkout rather than cloning it again.
 
-### 3. Install dependencies
+## Tests
 
-```bash
-pip install -r requirements.txt
-```
-
-### 4. Configure environment variables (`.env`)
-
-Copy the example file:
-
-```bash
-# Windows
-copy .env.example .env
-
-# macOS / Linux
-cp .env.example .env
-```
-
-Generate a `SECRET_KEY`:
+From the repository root, after installation:
 
 ```powershell
-# Windows PowerShell
-$bytes = New-Object byte[] 32; [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes); -join ($bytes | ForEach-Object { $_.ToString("x2") })
+cd backend
+..\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-```bash
-# macOS / Linux
-openssl rand -hex 32
-```
+Tests use a temporary SQLite database; they do not read real accounts, external services or existing history.
 
-Edit `.env`:
+Optional JavaScript classifier tests (Node.js 20+): `node --test tests/test_classifier.cjs` from `backend`.
 
-```env
-SECRET_KEY=paste_your_generated_key_here
-AI_API_KEY=gsk_your_key_here
-AI_BASE_URL=[https://api.groq.com/openai/v1](https://api.groq.com/openai/v1)
-AI_MODEL=openai/gpt-oss-120b
-GITHUB_TOKEN=ghp_your_optional_token_here
-```
+## Architecture
 
-### 5. Start the server
+| Component | Responsibility |
+|---|---|
+| `backend/main.py` | FastAPI app factory, lifespan, local access controls, static UI |
+| `backend/review_store.py` | SQLAlchemy model for review metadata |
+| `backend/routers/reviews.py` | Validated, bounded history and report exports |
+| `backend/static/` | Responsive HTML, CSS and vanilla JavaScript |
+| `backend/tests/` | Offline API and privacy regression tests |
+| `backend/routers/`, `backend/services/` | Original 2.2 connector source, retained but inactive |
 
-```bash
-uvicorn main:app --reload
-```
+The UI uses Space Grotesk and JetBrains Mono if installed locally, with system font fallbacks to avoid remote font requests.
 
-Open your browser at `http://localhost:8000`.
+## Local API
 
----
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/status` | Version and local-mode status |
+| GET | `/api/reviews` | List non-sensitive review metadata |
+| POST | `/api/reviews` | Record a category and outcome |
+| DELETE | `/api/reviews/{id}` | Delete one record |
+| GET | `/api/reviews/export?fmt=json` | Export history as JSON (`md` is also supported) |
 
-## 🔑 API Keys Guide
+Only predefined category and outcome values are accepted; arbitrary fields are rejected.
 
-| Service | Sign-up Required | Cost | How to Get It |
-| :--- | :---: | :---: | :--- |
-| **Hudson Rock** | ❌ No | 🟢 Free | Works out of the box with no key |
-| **Pwned Passwords** | ❌ No | 🟢 Free | Uses public *k-anonymity* API |
-| **Groq (AI)** | ✅ Yes | 🟢 Free | Create a key at [console.groq.com](https://console.groq.com/keys) |
-| **GitHub Token** | ✅ Yes | 🟢 Free | Classic token at [github.com/settings/tokens](https://github.com/settings/tokens) |
+## Responsible use and roadmap
 
----
+Use OsintX only on assets and accounts you own or have explicit permission to review. Do not collect leaked passwords, individual identifiers or other people's sensitive information, and do not put secrets in reports.
 
-## 🔌 REST API
-
-Interactive OpenAPI docs available at `http://localhost:8000/docs`.
-
-```bash
-# Breach / stealer log lookup
-curl -X POST http://localhost:8000/api/breaches \
-  -H "Content-Type: application/json" \
-  -d '{"email": "test@example.com"}'
-
-# Password breach check
-curl -X POST http://localhost:8000/api/breaches/password \
-  -H "Content-Type: application/json" \
-  -d '{"password": "123456"}'
-
-# Username search
-curl -X POST http://localhost:8000/api/username \
-  -H "Content-Type: application/json" \
-  -d '{"username": "torvalds"}'
-
-# Domain DNS & recon
-curl -X POST http://localhost:8000/api/domain \
-  -H "Content-Type: application/json" \
-  -d '{"domain": "github.com"}'
-```
-
----
-
-## 🛠️ Tech Stack
-
-| Backend | Frontend | AI / LLMs | Storage |
-| :---: | :---: | :---: | :---: |
-| FastAPI | HTML5 | Groq API | SQLite |
-| Uvicorn | CSS3 | OpenAI / Ollama | PostgreSQL |
-| SQLAlchemy | JavaScript | OpenRouter | |
-| Pydantic | | | |
-
----
-
-## 📁 Project Structure
-
-```text
-OsintX/
-├── backend/
-│   ├── main.py              # FastAPI entry point
-│   ├── config.py            # Settings & .env config
-│   ├── database.py          # SQLAlchemy ORM
-│   ├── auth.py              # JWT auth & password hashing
-│   ├── routers/
-│   │   ├── auth_router.py   # Register / login routes
-│   │   ├── breaches.py      # Stealer logs & password checks
-│   │   ├── username.py      # 12+ platform username lookup
-│   │   ├── github.py        # GitHub profile & repo analysis
-│   │   ├── domain.py        # DNS & crt.sh subdomains
-│   │   └── ai.py            # LLM report generation
-│   ├── static/              # Frontend assets
-│   ├── requirements.txt     # Python dependencies
-│   └── .env.example         # Environment template
-├── docs/
-│   └── screenshots/         # README screenshots
-├── README.md
-├── README.es.md
-└── LICENSE
-```
-
----
-
-## 🔧 Troubleshooting
-
-| Issue | Likely Cause | Fix |
-| :--- | :--- | :--- |
-| `python is not recognized` | Python not in `PATH` | Reinstall checking **"Add Python to PATH"** |
-| `cannot load Activate.ps1` | PowerShell execution policy | Run `Set-ExecutionPolicy RemoteSigned -Scope CurrentUser` |
-| `ModuleNotFoundError: fastapi` | Virtual environment inactive | Run `.\venv\Scripts\activate` |
-| `error building wheel for pydantic-core` | Unsupported Python version | Use Python 3.11 or 3.12 |
-| `[Errno 10048] Address in use` | Port 8000 already bound | Start with `--port 8001` |
-
----
-
-## 🐳 Docker (Optional)
-
-```bash
-docker build -t osintx backend/
-docker run -p 8000:8000 --env-file backend/.env osintx
-```
-
----
-
-## 🤝 Contributing
-
-Contributions are welcome!
-
-1. **Fork** the repository
-2. Create a branch: `git checkout -b feature/shodan-integration`
-3. Commit your changes: `git commit -m 'feat: add Shodan integration'`
-4. Push: `git push origin feature/shodan-integration`
-5. Open a **Pull Request**
-
----
-
-## ⚖️ Ethical & Legal Use
-
-- 🟢 **Allowed:** Authorized security assessments, checking your own exposure, consented research or journalism.
-- 🔴 **Prohibited:** Harassment, doxing, unauthorized surveillance, or violating privacy laws (GDPR, CCPA).
-
-> **⚠️ Users are solely responsible for how they use this tool.**
-
----
-
-## 📄 License
-
-Licensed under the **MIT License**. See [LICENSE](LICENSE) for details.
-
----
-
-<div align="center">
-
-### ⭐ If OsintX helps your workflow, give it a star! ⭐
-
-**Built with ❤️ by [splxcy](https://github.com/splxcy)**
-
-[🌐 Live Demo](https://osintx-cx0g.onrender.com/) · [🐛 Report an Issue](https://github.com/splxcy/OsintX/issues)
-
-</div>
+Further phases should prioritize account and authorization design, explicit evidence scope, privacy-preserving data retention, reliability and accessibility before any external integration is reconsidered. See [phase 1 review notes](docs/phase-1.md).

@@ -1,318 +1,79 @@
-<div align="center">
+# OsintX 3.0 — vista previa de desarrollo
 
-# 🔍 OSINTX
+Espacio de trabajo orientado a la privacidad para organizar revisiones propias o explícitamente autorizadas.
 
-### Plataforma OSINT con IA para análisis de datos públicos
+[English](README.md)
 
-[![Python](https://img.shields.io/badge/Python-3.12+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![License](https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge)](LICENSE)
-[![Status](https://img.shields.io/badge/Status-Active-success?style=for-the-badge)]()
+## Fase 1
 
-[![GitHub stars](https://img.shields.io/github/stars/splxcy/osintx?style=social)](https://github.com/splxcy/osintx/stargazers)
-[![GitHub forks](https://img.shields.io/github/forks/splxcy/osintx?style=social)](https://github.com/splxcy/osintx/network/members)
-[![GitHub issues](https://img.shields.io/github/issues/splxcy/osintx)](https://github.com/splxcy/osintx/issues)
+Esta es la primera fase de desarrollo de 3.0 (`3.0.0-dev.1`), no un reemplazo terminado de 2.2.
 
-**Análisis de filtraciones · Verificación de contraseñas · Usernames · Dominios · GitHub · IA**
+- Interfaz HUD adaptable, con navegación, tarjetas y mensajes de estado accesibles.
+- Clasificación local de formatos: dominios, IPv4/IPv6, URL, correo, alias y URL de repositorios GitHub. No verifica identidades ni consulta Internet.
+- Seis categorías de revisión manual para activos autorizados y la seguridad de cuentas propias.
+- Historial SQLite con límite de 100 registros, eliminación y exportación JSON y Markdown.
+- Solo se conserva la categoría, el estado y la fecha. La entrada del clasificador se procesa en el navegador y se borra al enviar.
+- Servicio exclusivamente local, control de origen en operaciones de escritura, cabeceras de seguridad y respuestas de API sin caché.
 
-[🌐 Demo en vivo](https://osintx-cx0g.onrender.com/) · [Características](#-características) · [Capturas](#-capturas) · [Instalación](#-instalación) · [API](#-api-rest) · [Contribuir](#-contribuir)
+Se mantiene el código de los conectores originales y las bases de datos anteriores. Las rutas heredadas **no se publican** en esta fase: el historial anterior no tiene aislamiento de acceso, ciertos conectores devuelven información personal innecesaria y la ruta de brechas puede devolver credenciales. No se ejecutan búsquedas automáticas, consultas a IA externa ni accesos a la caché anterior. El historial nuevo usa `backend/osintx_v3.db`, sin leer ni migrar `osintx.db`.
 
-</div>
+## Instalación en Windows (PowerShell)
 
----
-
-## 🌐 Pruébalo online
-
-<div align="center">
-
-### 🚀 **[https://osintx-cx0g.onrender.com/](https://osintx-cx0g.onrender.com/)**
-
-*Demo pública en Render — plan gratuito, puede tardar ~30 s en despertar*
-
-</div>
-
-> 💡 **¿Quieres tu propia instancia local o en servidor privado?** Sigue el [tutorial de instalación](#-instalación).
-
----
-
-## 💡 ¿Qué es OSINTX?
-
-**OSINTX** es una plataforma de inteligencia de fuentes abiertas (OSINT) que centraliza en una sola interfaz web el análisis de datos públicos sobre emails, usernames, dominios y perfiles. Combina múltiples APIs gratuitas con análisis asistido por IA.
-
-**Es 100% código abierto bajo licencia MIT.** Puedes clonarlo, modificarlo, mejorarlo y desplegarlo donde quieras.
-
----
-
-## 📸 Capturas
-
-<div align="center">
-
-### Interfaz principal
-
-![Dashboard](docs/screenshots/dashboard.png)
-
-### Análisis de filtraciones
-
-![Filtraciones](docs/screenshots/breaches.png)
-
-### Análisis asistido por IA
-
-![IA](docs/screenshots/ai.png)
-
-</div>
-
----
-
-## ✨ Características
-
-<table>
-<tr>
-<td width="50%">
-
-### 🔓 Filtraciones de malware
-Verifica si un email aparece en **stealer logs** de malware (RedLine, Raccoon, etc.) vía **Hudson Rock**.
-
-### 🔐 Verificador de contraseñas
-Comprueba si una contraseña fue filtrada usando **k-anonymity** (Pwned Passwords). Tu contraseña nunca se envía completa.
-
-### 👤 Búsqueda de usernames
-Rastrea un username en **12+ plataformas**: GitHub, Reddit, Twitter, Instagram, TikTok, Twitch, Steam y más.
-
-</td>
-<td width="50%">
-
-### 🐙 Análisis de GitHub
-Perfil completo, repositorios, actividad reciente, lenguajes y estadísticas.
-
-### 🌐 Inteligencia de dominios
-Registros DNS (A, MX, TXT, NS), subdominios vía **crt.sh** y metadatos.
-
-### 🤖 Análisis con IA
-Informes automáticos con **Groq, OpenAI, OpenRouter u Ollama**. Compatible con cualquier endpoint estilo OpenAI.
-
-</td>
-</tr>
-</table>
-
----
-
-## 📋 Requisitos previos
-
-| Herramienta | Versión | Comando de verificación | Enlace de descarga |
-| :--- | :--- | :--- | :--- |
-| **Python** | 3.11+ | `python --version` | [python.org](https://www.python.org/downloads/) |
-| **Git** | 2.30+ | `git --version` | [git-scm.com](https://git-scm.com/downloads) |
-
-> ⚠️ **Al instalar Python en Windows**, marca siempre la casilla **"Add Python to PATH"**.
-
----
-
-## 🚀 Instalación
-
-### 1. Clonar el repositorio
-
-```bash
-git clone https://github.com/splxcy/osintx.git
-cd osintx/backend
-```
-
-### 2. Crear y activar entorno virtual
-
-**Windows (PowerShell):**
+Requisitos: Python 3.12 o posterior y Git. Ejecuta los siguientes comandos en PowerShell:
 
 ```powershell
-python -m venv venv
-.\venv\Scripts\activate
+git clone https://github.com/splxcy/OsintX.git
+cd OsintX
+git switch feature/osintx-v3
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+.\.venv\Scripts\python.exe -m uvicorn main:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
 
-**macOS / Linux:**
+Si tienes una versión posterior de Python, úsala en el comando `py`. Abre `http://127.0.0.1:8000/` en el navegador. No se necesitan claves de API ni configuración `.env` para esta vista previa. Detén el servidor con Ctrl+C. No lo expongas en una dirección pública ni mediante un proxy: esta fase es de un único usuario y está diseñada para el equipo local.
 
-```bash
-python3 -m venv venv
-source venv/bin/activate
-```
+Si ya estás revisando la rama antes de fusionarla, utiliza tu copia local sin volver a clonar.
 
-### 3. Instalar dependencias
+## Pruebas
 
-```bash
-pip install -r requirements.txt
-```
-
-### 4. Configurar variables de entorno (`.env`)
-
-Copiar la plantilla de ejemplo:
-
-```bash
-# Windows
-copy .env.example .env
-
-# macOS / Linux
-cp .env.example .env
-```
-
-Generar `SECRET_KEY` requerida:
+Desde la raíz del repositorio, después de instalar las dependencias:
 
 ```powershell
-# Windows PowerShell
-$bytes = New-Object byte[] 32; [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes); -join ($bytes | ForEach-Object { $_.ToString("x2") })
+cd backend
+..\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-```bash
-# macOS / Linux
-openssl rand -hex 32
-```
+Las pruebas utilizan una base SQLite temporal. No consultan cuentas reales, servicios externos ni el historial existente.
 
-Edita tu archivo `.env` con los siguientes valores:
+Pruebas opcionales del clasificador JavaScript (Node.js 20+): `node --test tests/test_classifier.cjs` desde `backend`.
 
-```env
-SECRET_KEY=pega_aqui_tu_clave_generada
-AI_API_KEY=gsk_tu_key_aqui
-AI_BASE_URL=https://api.groq.com/openai/v1
-AI_MODEL=openai/gpt-oss-120b
-GITHUB_TOKEN=ghp_tu_token_opcional
-```
+## Arquitectura
 
-### 5. Iniciar la aplicación
+| Componente | Responsabilidad |
+|---|---|
+| `backend/main.py` | FastAPI, ciclo de vida, acceso local e interfaz estática |
+| `backend/review_store.py` | Modelo SQLAlchemy para metadatos de revisión |
+| `backend/routers/reviews.py` | Historial validado, limitado y exportación |
+| `backend/static/` | HTML, CSS y JavaScript adaptable |
+| `backend/tests/` | Pruebas locales de API y privacidad |
+| `backend/routers/`, `backend/services/` | Conectores originales de 2.2, conservados pero inactivos |
 
-```bash
-uvicorn main:app --reload
-```
+La interfaz utiliza Space Grotesk y JetBrains Mono si están instaladas localmente, con alternativas del sistema para no descargar fuentes externas.
 
-Abre tu navegador en: `http://localhost:8000`
+## API local
 
----
+| Método | Ruta | Propósito |
+|---|---|---|
+| GET | `/api/status` | Versión y estado local |
+| GET | `/api/reviews` | Listar metadatos de revisiones |
+| POST | `/api/reviews` | Registrar categoría y estado |
+| DELETE | `/api/reviews/{id}` | Eliminar un registro |
+| GET | `/api/reviews/export?fmt=json` | Exportar historial JSON (`md` también disponible) |
 
-## 🔑 Configuración de API Keys
+Solo se aceptan categorías y estados predefinidos; se rechazan campos arbitrarios.
 
-| Servicio | Requiere Registro | Coste | Cómo obtenerla |
-| :--- | :---: | :---: | :--- |
-| **Hudson Rock** | ❌ No | 🟢 Gratis | Funciona por defecto sin API Key |
-| **Pwned Passwords** | ❌ No | 🟢 Gratis | Utiliza *k-anonymity* públicamente |
-| **Groq (IA)** | ✅ Sí | 🟢 Gratis | Registro en [console.groq.com](https://console.groq.com/keys) |
-| **GitHub Token** | ✅ Sí | 🟢 Gratis | Crear token clásico en [github.com/settings/tokens](https://github.com/settings/tokens) |
+## Uso responsable y próximas fases
 
----
+Utiliza OsintX únicamente en activos y cuentas propias o con permiso explícito. No recopiles contraseñas filtradas ni datos sensibles de otras personas, y evita incluir secretos en los informes.
 
-## 🔌 API REST
-
-Documentación OpenAPI interactiva disponible en `http://localhost:8000/docs`.
-
-```bash
-# Búsqueda de filtraciones por email
-curl -X POST http://localhost:8000/api/breaches \
-  -H "Content-Type: application/json" \
-  -d '{"email": "test@example.com"}'
-
-# Verificación de contraseñas
-curl -X POST http://localhost:8000/api/breaches/password \
-  -H "Content-Type: application/json" \
-  -d '{"password": "123456"}'
-
-# Búsqueda de username
-curl -X POST http://localhost:8000/api/username \
-  -H "Content-Type: application/json" \
-  -d '{"username": "torvalds"}'
-
-# Análisis DNS de dominio
-curl -X POST http://localhost:8000/api/domain \
-  -H "Content-Type: application/json" \
-  -d '{"domain": "github.com"}'
-```
-
----
-
-## 🛠️ Stack tecnológico
-
-| Backend | Frontend | IA / Modelos | Almacenamiento |
-| :---: | :---: | :---: | :---: |
-| FastAPI | HTML5 | Groq API | SQLite |
-| Uvicorn | CSS3 | OpenAI / Ollama | PostgreSQL |
-| SQLAlchemy | JavaScript | OpenRouter | |
-| Pydantic | | | |
-
----
-
-## 📁 Estructura del proyecto
-
-```text
-osintx/
-├── backend/
-│   ├── main.py              # Punto de entrada FastAPI
-│   ├── config.py            # Configuración y variables .env
-│   ├── database.py          # SQLAlchemy ORM
-│   ├── auth.py              # Autenticación JWT y hashing
-│   ├── routers/
-│   │   ├── auth_router.py   # Endpoints de Login / Registro
-│   │   ├── breaches.py      # Integraciones Stealer logs & HIBP
-│   │   ├── username.py      # Búsqueda en 12+ redes sociales
-│   │   ├── github.py        # Módulo GitHub API
-│   │   ├── domain.py        # DNS & subdominios (crt.sh)
-│   │   └── ai.py            # Generación de informes con LLM
-│   ├── static/              # Archivos web estáticos
-│   ├── requirements.txt     # Dependencias del backend
-│   └── .env.example         # Plantilla de variables de entorno
-├── docs/
-│   └── screenshots/         # Capturas para el README
-├── README.md
-└── LICENSE
-```
-
----
-
-## 🔧 Solución de problemas
-
-| Problema | Causa probable | Solución |
-| :--- | :--- | :--- |
-| `python no se reconoce...` | Python no está agregado al PATH | Reinstalar marcando **"Add Python to PATH"** |
-| `no se puede cargar Activate.ps1` | Política de ejecución de PowerShell | Ejecutar: `Set-ExecutionPolicy RemoteSigned -Scope CurrentUser` |
-| `ModuleNotFoundError: fastapi` | Entorno virtual desactivado | Ejecutar: `.\venv\Scripts\activate` |
-| `error building wheel for pydantic-core` | Versión de Python incompatible | Usar Python 3.11 o 3.12 |
-| `[Errno 10048] Address in use` | Puerto 8000 ocupado | Arrancar con `--port 8001` |
-
----
-
-## 🐳 Docker (opcional)
-
-```bash
-docker build -t osintx backend/
-docker run -p 8000:8000 --env-file backend/.env osintx
-```
-
----
-
-## 🤝 Contribuir
-
-¡Las contribuciones son bienvenidas!
-
-1. Realiza un **Fork** de este proyecto.
-2. Crea tu rama de función: `git checkout -b feature/nueva-fuente`
-3. Guarda los cambios: `git commit -m 'feat: añadir integración con Shodan'`
-4. Envía la rama: `git push origin feature/nueva-fuente`
-5. Abre un **Pull Request**.
-
----
-
-## ⚖️ Uso ético y legal
-
-- 🟢 **Permitido:** Auditorías de seguridad autorizadas, verificación personal, investigaciones periodísticas con consentimiento.
-- 🔴 **Prohibido:** Acoso, doxing, vigilancia no autorizada o violación de leyes de privacidad (GDPR, CCPA).
-
-> **⚠️ El usuario es el único responsable del uso que le dé a esta plataforma.**
-
----
-
-## 📄 Licencia
-
-Este proyecto está bajo la **Licencia MIT**. Consulta el archivo [LICENSE](LICENSE) para más detalles.
-
----
-
-<div align="center">
-
-### ⭐ Si OSINTX te es de utilidad, ¡apóyanos con una estrella! ⭐
-
-**Desarrollado con ❤️ por [splxcy](https://github.com/splxcy)**
-
-[🌐 Demo](https://osintx-cx0g.onrender.com/) · [🐛 Reportar Bug / Issue](https://github.com/splxcy/osintx/issues)
-
-</div>
+Antes de reconsiderar integraciones externas, las próximas fases deben priorizar la autorización, el alcance explícito de la revisión, la retención mínima de información y las pruebas de privacidad y accesibilidad. Consulta las [notas de revisión de la fase 1](docs/phase-1.md).
