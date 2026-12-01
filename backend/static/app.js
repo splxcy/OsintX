@@ -1,313 +1,142 @@
-﻿const form = document.getElementById("recon-form");
-const moduleSelect = document.getElementById("module-select");
-const targetInput = document.getElementById("target-input");
-const forceRefresh = document.getElementById("force-refresh");
-const detectedType = document.getElementById("detected-type");
-const resultBox = document.getElementById("result-box");
-const historyList = document.getElementById("history-list");
-const historyCount = document.getElementById("history-count");
-const btnRefreshHistory = document.getElementById("btn-refresh-history");
-const aiBox = document.getElementById("ai-box");
-const aiContent = document.getElementById("ai-content");
-const aiModelTag = document.getElementById("ai-model-tag");
+"use strict";
 
-const ipv4Regex = /^(?:\d{1,3}\.){3}\d{1,3}$/;
-const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const urlOrDomainRegex = /^(https?:\/\/|www\.)|[a-zA-Z0-9-]+\.[a-zA-Z]{2,}/;
+const catalog = {
+  domain: { label: "Domain Intelligence", code: "DNS", description: "Organiza una revisión de registros de tus dominios.", steps: ["Confirma que el dominio es tuyo o que tienes permiso explícito.", "Utiliza únicamente registros obtenidos de tu proveedor o panel autorizado.", "Comprueba que los registros coincidan con el inventario de tu organización."] },
+  ip: { label: "IP & ASN", code: "IP", description: "Revisa la documentación de direcciones en tu inventario.", steps: ["Comprueba si la dirección pertenece a tu inventario autorizado.", "Contrasta la documentación de asignación con tu proveedor.", "Evita registrar la ubicación o los datos personales de otras personas."] },
+  web: { label: "Seguridad web", code: "HTTP", description: "Revisa cabeceras de tu aplicación a partir de información que ya tienes.", steps: ["Abre exclusivamente tu aplicación o un entorno autorizado.", "Consulta las cabeceras desde las herramientas de desarrollo de tu navegador.", "No copies valores de cookies, autorización ni tokens al informe."] },
+  breach: { label: "Exposición de cuentas", code: "PRIV", description: "Gestiona una revisión de seguridad de tus propias cuentas.", steps: ["Revisa las alertas de seguridad del proveedor de tu propia cuenta.", "Si existe una exposición, cambia la contraseña directamente en el servicio.", "Activa la verificación en dos pasos y evita reutilizar contraseñas."] },
+  profile: { label: "Privacidad de perfiles", code: "ID", description: "Revisa la información que compartes en tus cuentas.", steps: ["Utiliza la configuración de privacidad de tus propias cuentas.", "Revisa quién puede ver tu perfil y tus publicaciones.", "Elimina datos personales innecesarios y registra solo el resultado de la revisión."] },
+  github: { label: "GitHub", code: "GIT", description: "Organiza una revisión de tus repositorios y documentación.", steps: ["Selecciona un repositorio propio o autorizado.", "Comprueba que la documentación, la licencia y los permisos estén actualizados.", "No incluyas secretos ni datos personales en el informe."] },
+};
 
-let currentResultPayload = null;
+const byId = (id) => document.getElementById(id);
+const make = (tag, text, className) => {
+  const element = document.createElement(tag);
+  if (text !== undefined) element.textContent = text;
+  if (className) element.className = className;
+  return element;
+};
 
-function suggestBadge(value) {
-  const trimmed = value.trim();
-  if (!trimmed) {
-    detectedType.textContent = `MODO: ${moduleSelect.value.toUpperCase()}`;
+let selectedModule = null;
+let saving = false;
+
+function showReview(key) {
+  const module = catalog[key];
+  if (!module) return;
+  selectedModule = key;
+  byId("review-title").textContent = module.label;
+  byId("review-description").textContent = module.description;
+  byId("review-checklist").replaceChildren(...module.steps.map((step) => make("li", step)));
+  byId("review-panel").hidden = false;
+  byId("review-feedback").textContent = "Solo se guarda la categoría, el estado y la fecha.";
+  byId("review-panel").scrollIntoView({ block: "nearest" });
+}
+
+function renderModules() {
+  for (const [key, module] of Object.entries(catalog)) {
+    const card = make("button", undefined, "module-card");
+    card.type = "button";
+    card.append(make("span", module.code, "module-icon"), make("strong", module.label),
+      make("span", module.description, "module-description"), make("span", "Revisar →", "module-link"));
+    card.addEventListener("click", () => showReview(key));
+    byId("module-grid").append(card);
+  }
+}
+
+byId("classify-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const result = classify(byId("indicator").value);
+  byId("indicator").value = "";
+  const box = byId("classification");
+  if (!result) {
+    box.replaceChildren(make("span", "SIN CLASIFICAR", "tag"), make("p", "Formato no reconocido. Selecciona una categoría manualmente o utiliza un ejemplo de dominio, IP, URL o alias con @."));
     return;
   }
-  if (emailRegex.test(trimmed)) {
-    detectedType.textContent = "PISTA: CORREO";
-  } else if (ipv4Regex.test(trimmed)) {
-    detectedType.textContent = "PISTA: IPV4";
-  } else if (urlOrDomainRegex.test(trimmed)) {
-    detectedType.textContent = "PISTA: WEB / DOMINIO";
-  } else {
-    detectedType.textContent = "PISTA: USER / HANDLE";
-  }
-}
-
-targetInput.addEventListener("input", (e) => suggestBadge(e.target.value));
-moduleSelect.addEventListener("change", () => suggestBadge(targetInput.value));
-
-document.querySelectorAll(".chip").forEach((chip) => {
-  chip.addEventListener("click", () => {
-    moduleSelect.value = chip.dataset.module;
-    targetInput.value = chip.dataset.target;
-    suggestBadge(chip.dataset.target);
-  });
+  const button = make("button", "Abrir revisión →", "button subtle");
+  button.type = "button";
+  button.addEventListener("click", () => showReview(result.module));
+  box.replaceChildren(make("span", result.label, "tag confirmed"), make("p", "Formato reconocido localmente. No confirma la existencia ni la identidad del dato."), button);
 });
 
-function buildEndpoint(mod, target, refresh) {
-  const enc = encodeURIComponent(target);
-  switch (mod) {
-    case "username":
-      return `/api/username/${enc}`;
-    case "github":
-      return `/api/github/${enc}`;
-    case "breaches":
-      return `/api/breaches?email=${enc}`;
-    case "ip":
-      return `/api/ip/${enc}?force_refresh=${refresh}`;
-    case "web":
-      return `/api/web/inspect?url=${enc}&force_refresh=${refresh}`;
-    default:
-      return `/api/username/${enc}`;
+byId("close-review").addEventListener("click", () => {
+  byId("review-panel").hidden = true;
+  selectedModule = null;
+});
+
+async function api(path, options) {
+  const response = await fetch(path, options);
+  if (!response.ok) {
+    let message = `Error ${response.status}.`;
+    try { message = (await response.json()).detail || message; } catch { /* no details */ }
+    throw new Error(message);
   }
+  return response.status === 204 ? null : response.json();
 }
 
-function renderUsernameButtons(data) {
-  const list = Array.isArray(data.results) ? data.results : [];
-  if (!list.length) {
-    return `<pre class="json-dump">${JSON.stringify(data, null, 2)}</pre>`;
-  }
-
-  const buttonsHtml = list
-    .map((entry) => {
-      const platform = entry.platform || "Plataforma";
-      const url = entry.url || "#";
-      const code = entry.http_status ?? entry.state ?? "";
-
-      if (entry.state === "found") {
-        return `
-          <a class="platform-btn platform-btn-found" href="${url}" target="_blank" rel="noopener noreferrer" title="Abrir ${platform}">
-            <span>${platform}</span>
-            <span class="platform-code">IR →</span>
-          </a>
-        `;
-      }
-
-      if (entry.state === "not_found") {
-        return `
-          <button type="button" class="platform-btn platform-btn-missing" disabled title="No encontrado (${code})">
-            <span>${platform}</span>
-            <span class="platform-code">NO EXISTE</span>
-          </button>
-        `;
-      }
-
-      return `
-        <a class="platform-btn platform-btn-manual" href="${url}" target="_blank" rel="noopener noreferrer" title="Revisar manualmente (${code})">
-          <span>${platform}</span>
-          <span class="platform-code">${code || "VER"}</span>
-        </a>
-      `;
-    })
-    .join("");
-
-  return `
-    <div class="history-meta" style="margin-bottom:8px;">
-      VERDE = ENCONTRADO (CLIC PARA ABRIR) · ROJO = NO EXISTE · AMBAR = REVISAR MANUAL
-    </div>
-    <div class="platform-grid">${buttonsHtml}</div>
-  `;
-}
-
-function renderPayload(payload, scanId = null) {
-  currentResultPayload = payload;
-  aiBox.style.display = "none";
-  aiContent.textContent = "";
-
-  const status = payload.status || (payload.error ? "error" : "found");
-  const statusClass = status === "error" ? "status-error" : "status-found";
-  const summaryText =
-    payload.summary ||
-    payload.message ||
-    `Consulta completada para ${payload.indicator || payload.username || payload.email || targetInput.value.trim()}`;
-
-  const exportButtons = scanId
-    ? `
-      <a class="btn btn-ghost btn-sm" href="/api/history/${scanId}/export?fmt=json" download>JSON</a>
-      <a class="btn btn-ghost btn-sm" href="/api/history/${scanId}/export?fmt=md" download>MARKDOWN</a>
-    `
-    : "";
-
-  const aiButton = `<button type="button" class="btn btn-primary btn-sm" id="btn-analyze-ai">ANALIZAR CON IA</button>`;
-
-  const detailData = payload.data !== undefined ? payload.data : payload;
-  const isUsernameResult =
-    payload.source === "username_osint" ||
-    moduleSelect.value === "username" ||
-    Array.isArray(detailData.results);
-
-  const bodyContent = isUsernameResult
-    ? renderUsernameButtons(detailData)
-    : `<pre class="json-dump">${JSON.stringify(detailData, null, 2)}</pre>`;
-
-  resultBox.innerHTML = `
-    <div class="result-top">
-      <div>
-        <span class="status-tag ${statusClass}">${status}</span>
-        <span class="history-meta">MODULO: ${payload.source || moduleSelect.value}</span>
-      </div>
-      <div class="history-actions">${aiButton}${exportButtons}</div>
-    </div>
-    <p class="summary-line">${summaryText}</p>
-    ${bodyContent}
-  `;
-
-  const btnAi = document.getElementById("btn-analyze-ai");
-  if (btnAi) {
-    btnAi.addEventListener("click", () => analyzeCurrentWithAI(btnAi));
-  }
-}
-
-function formatErrorDetail(detail) {
-  if (!detail) return "Error en la consulta";
-  if (typeof detail === "string") return detail;
-  if (Array.isArray(detail)) {
-    return detail
-      .map((d) => `${(d.loc || []).join(".")}: ${d.msg || JSON.stringify(d)}`)
-      .join(" | ");
-  }
-  return JSON.stringify(detail, null, 2);
-}
-
-async function analyzeCurrentWithAI(btnElement) {
-  if (!currentResultPayload) return;
-
-  aiBox.style.display = "block";
-  aiContent.textContent = "Analizando hallazgos con IA...";
-  if (btnElement) btnElement.disabled = true;
-
-  const indicator = String(
-    currentResultPayload.indicator ||
-      currentResultPayload.username ||
-      currentResultPayload.email ||
-      targetInput.value.trim() ||
-      "objetivo"
-  );
-
-  const detailObj = currentResultPayload.data ?? currentResultPayload;
-  const summaryText = `Modulo: ${currentResultPayload.source || moduleSelect.value} | Objetivo: ${indicator} | Resumen: ${currentResultPayload.summary || ""} | Datos: ${JSON.stringify(detailObj)}`;
-
+async function saveReview(outcome) {
+  if (!selectedModule || saving) return;
+  saving = true;
+  byId("save-reviewed").disabled = true;
+  byId("save-follow-up").disabled = true;
+  byId("review-feedback").textContent = "Guardando revisión…";
   try {
-    const res = await fetch("/api/ai/analyze", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        target: indicator,
-        query: indicator,
-        module: currentResultPayload.source || moduleSelect.value,
-        prompt: summaryText,
-        context: summaryText,
-        data: detailObj,
-      }),
-    });
-
-    const data = await res.json();
-    if (!res.ok) {
-      aiContent.textContent = `Error ${res.status}: ${formatErrorDetail(data.detail || data.error)}`;
-      return;
-    }
-
-    if (data.model) {
-      aiModelTag.textContent = data.model;
-    }
-
-    const answer =
-      data.analysis ||
-      data.response ||
-      data.result ||
-      data.summary ||
-      data.content ||
-      JSON.stringify(data, null, 2);
-
-    aiContent.textContent = typeof answer === "string" ? answer : JSON.stringify(answer, null, 2);
-  } catch (err) {
-    aiContent.textContent = `Error de red al consultar /api/ai/analyze: ${err.message}`;
+    await api("/api/reviews", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ module: selectedModule, outcome }) });
+    byId("review-feedback").textContent = "Revisión guardada sin datos personales.";
+    await loadHistory();
+  } catch (error) {
+    byId("review-feedback").textContent = `No se pudo guardar: ${error.message}`;
   } finally {
-    if (btnElement) btnElement.disabled = false;
+    saving = false;
+    byId("save-reviewed").disabled = false;
+    byId("save-follow-up").disabled = false;
   }
 }
+
+byId("save-reviewed").addEventListener("click", () => saveReview("reviewed"));
+byId("save-follow-up").addEventListener("click", () => saveReview("follow_up"));
 
 async function loadHistory() {
+  const container = byId("history-list");
+  container.setAttribute("aria-busy", "true");
+  byId("refresh-history").disabled = true;
   try {
-    const res = await fetch("/api/history?limit=25");
-    if (!res.ok) throw new Error("No se pudo cargar el historial");
-    const payload = await res.json();
-    const items = payload.items || [];
-    historyCount.textContent = String(items.length);
-
-    if (!items.length) {
-      historyList.innerHTML = `<div class="empty-mini">Aun no hay registros en osintx.db.</div>`;
+    const data = await api("/api/reviews");
+    byId("history-count").textContent = `${data.items.length} / ${data.limit}`;
+    if (!data.items.length) {
+      container.replaceChildren(make("p", "Todavía no hay revisiones registradas.", "empty-state"));
       return;
     }
-
-    historyList.innerHTML = items
-      .map(
-        (item) => `
-          <div class="history-item">
-            <div class="history-head">
-              <span class="history-target">${item.indicator}</span>
-              <span class="history-meta">#${item.id} · ${item.module}</span>
-            </div>
-            <div class="history-meta">${item.summary || ""}</div>
-            <div class="history-actions">
-              <button type="button" class="btn btn-ghost btn-sm" onclick="openHistoryItem(${item.id})">VER</button>
-              <a class="btn btn-ghost btn-sm" href="/api/history/${item.id}/export?fmt=json" download>JSON</a>
-              <a class="btn btn-ghost btn-sm" href="/api/history/${item.id}/export?fmt=md" download>MD</a>
-              <button type="button" class="btn btn-ghost btn-sm" onclick="deleteHistoryItem(${item.id})">BORRAR</button>
-            </div>
-          </div>
-        `
-      )
-      .join("");
-  } catch (err) {
-    historyList.innerHTML = `<div class="empty-mini">Error al leer historial: ${err.message}</div>`;
+    container.replaceChildren(...data.items.map((item) => {
+      const row = make("div", undefined, "history-row");
+      const title = make("div", undefined, "history-label");
+      title.append(make("strong", catalog[item.module]?.label || "Revisión"), make("small", new Date(item.created_at).toLocaleString("es-CL"), "muted"));
+      const status = make("span", item.outcome === "reviewed" ? "Revisado" : "Seguimiento", "tag");
+      const remove = make("button", "Eliminar", "button subtle");
+      remove.type = "button";
+      remove.setAttribute("aria-label", `Eliminar revisión ${item.id}`);
+      remove.addEventListener("click", async () => {
+        remove.disabled = true;
+        try { await api(`/api/reviews/${item.id}`, { method: "DELETE" }); await loadHistory(); }
+        catch (error) { remove.disabled = false; status.textContent = error.message; }
+      });
+      row.append(title, status, remove);
+      return row;
+    }));
+  } catch (error) {
+    container.replaceChildren(make("p", `No se pudo cargar el historial: ${error.message}`, "error"));
+  } finally {
+    container.removeAttribute("aria-busy");
+    byId("refresh-history").disabled = false;
   }
 }
 
-window.openHistoryItem = async function (id) {
-  const res = await fetch(`/api/history/${id}`);
-  if (!res.ok) return;
-  const data = await res.json();
-  renderPayload(data.result || data, data.id);
-};
+byId("refresh-history").addEventListener("click", loadHistory);
+document.querySelectorAll(".nav-item").forEach((link) => link.addEventListener("click", () => {
+  document.querySelectorAll(".nav-item").forEach((item) => item.classList.toggle("active", item === link));
+}));
 
-window.deleteHistoryItem = async function (id) {
-  const res = await fetch(`/api/history/${id}`, { method: "DELETE" });
-  if (res.ok) loadHistory();
-};
-
-form.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const target = targetInput.value.trim();
-  if (!target) return;
-
-  const mod = moduleSelect.value;
-  const refresh = forceRefresh.checked ? "true" : "false";
-  resultBox.innerHTML = `<div class="empty-code">[ SCANNING // EJECUTANDO ${mod.toUpperCase()}... ]</div>`;
-  aiBox.style.display = "none";
-
-  const endpoint = buildEndpoint(mod, target, refresh);
-
-  try {
-    const res = await fetch(endpoint);
-    const data = await res.json();
-    if (!res.ok) {
-      resultBox.innerHTML = `
-        <span class="status-tag status-error">ERROR ${res.status}</span>
-        <p class="summary-line" style="margin-top:10px;">${formatErrorDetail(data.detail)}</p>
-      `;
-      return;
-    }
-    renderPayload(data);
-    await loadHistory();
-  } catch (err) {
-    resultBox.innerHTML = `
-      <span class="status-tag status-error">RED</span>
-      <p class="summary-line" style="margin-top:10px;">${err.message}</p>
-    `;
-  }
-});
-
-btnRefreshHistory.addEventListener("click", loadHistory);
+renderModules();
 loadHistory();
+api("/api/status").then((data) => {
+  byId("service-status").textContent = `Local · ${data.version}`;
+}).catch(() => { byId("service-status").textContent = "Servicio no disponible"; });
